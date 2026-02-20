@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Metal — Investor Updates Prototype</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a16; overflow: hidden; }
+  button:focus { outline: none; }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #1e1e32; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #2a2a40; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const STEPS = [
+  { id: "trigger", timeLabel: null, title: "Round Close \u2192 First Prompt" },
+  { id: "editor-first", timeLabel: null, title: "First Update Editor" },
+  { id: "confirmation", timeLabel: "After sending", title: "Post-Send Confirmation" },
+  { id: "confirmation-opens", timeLabel: "24 hours later", title: "Open Tracking Updates" },
+  { id: "reminder", timeLabel: "30 days later", title: "Month 2 Reminder" },
+  { id: "editor-recurring", timeLabel: null, title: "Month 2 Editor" },
+  { id: "gap-return", timeLabel: "Month 4 \u2014 after a missed month", title: "Returning After a Gap" },
+];
+
+function Annotation({ children }) {
+  return (
+    <div style={{ background: "#1a1a2e", border: "1px solid rgba(139,92,246,0.3)", borderLeft: "3px solid #8b5cf6", borderRadius: "6px", padding: "14px 16px", marginTop: "16px", fontSize: "13px", lineHeight: "1.6", color: "#a0a0b8" }}>
+      <span style={{ color: "#8b5cf6", fontWeight: 600, fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.5px", display: "block", marginBottom: "6px" }}>Product reasoning</span>
+      {children}
+    </div>
+  );
+}
+
+function SidebarItem({ icon, label, active }) {
+  return (
+    <div style={{ padding: "8px 12px", fontSize: "13px", color: active ? "#fff" : "#8888a0", background: active ? "rgba(139,92,246,0.15)" : "transparent", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", gap: "8px", fontWeight: active ? 500 : 400 }}>
+      {icon && <span style={{ fontSize: "14px" }}>{icon}</span>}
+      {label}
+    </div>
+  );
+}
+
+function PipelineRow({ name, fund, stage, stageColor, intro, lastActivity }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 0.8fr 0.8fr 1fr", padding: "10px 16px", borderBottom: "1px solid #1e1e32", fontSize: "13px", color: "#c0c0d0", alignItems: "center" }}>
+      <span style={{ color: "#e0e0f0", fontWeight: 500 }}>{name}</span>
+      <span>{fund}</span>
+      <span><span style={{ background: stageColor || "#2a2a40", padding: "2px 10px", borderRadius: "10px", fontSize: "11.5px", color: "#fff" }}>{stage}</span></span>
+      <span>{intro}</span>
+      <span style={{ color: "#8888a0" }}>{lastActivity}</span>
+    </div>
+  );
+}
+
+function SectionCard({ title, prefilled, content, prompt, showMic }) {
+  const [micHover, setMicHover] = useState(false);
+  return (
+    <div style={{ background: "#141424", border: "1px solid " + (prefilled ? "#1e1e32" : "rgba(139,92,246,0.2)"), borderRadius: "8px", padding: "14px 16px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+        <span style={{ fontSize: "12px", fontWeight: 600, color: prefilled ? "#8888a0" : "#8b5cf6", textTransform: "uppercase", letterSpacing: "0.5px" }}>{title}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {prefilled && <span style={{ fontSize: "11px", color: "#4a4a6a" }}>Pre-drafted — edit freely</span>}
+          {showMic && <span title="Record voice input" style={{ cursor: "pointer", fontSize: "14px", opacity: micHover ? 1 : 0.5, transition: "opacity 0.2s" }} onMouseEnter={() => setMicHover(true)} onMouseLeave={() => setMicHover(false)}>{"\uD83C\uDFA4\uFE0F"}</span>}
+        </div>
+      </div>
+      {prefilled ? (
+        <div style={{ fontSize: "13.5px", lineHeight: "1.65", color: "#c8c8e0" }}>{content}</div>
+      ) : (
+        <div style={{ fontSize: "13px", lineHeight: "1.6", color: "#5a5a7a", fontStyle: "italic" }}>{prompt}</div>
+      )}
+    </div>
+  );
+}
+
+function StatCard({ label, value, sub }) {
+  return (
+    <div style={{ background: "#141424", border: "1px solid #1e1e32", borderRadius: "8px", padding: "16px" }}>
+      <div style={{ fontSize: "11px", color: "#6666a0", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: 600, marginBottom: "6px" }}>{label}</div>
+      <div style={{ fontSize: "18px", fontWeight: 600, color: "#e0e0f0" }}>{value}</div>
+      {sub && <div style={{ fontSize: "11px", color: "#4a4a6a", marginTop: "2px" }}>{sub}</div>}
+    </div>
+  );
+}
+
+function TriggerScreen() {
+  return (
+    <div>
+      <div style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.15), rgba(139,92,246,0.05))", border: "1px solid rgba(139,92,246,0.3)", borderRadius: "8px", padding: "16px 20px", marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+          <div style={{ fontSize: "14px", fontWeight: 600, color: "#e0e0f0", marginBottom: "4px" }}>{"\uD83C\uDF89"} Seed round closed — $3.2M raised</div>
+          <div style={{ fontSize: "12.5px", color: "#a0a0b8" }}>Your investors would love to hear from you. We've drafted your first update.</div>
+        </div>
+        <button style={{ background: "#8b5cf6", color: "#fff", border: "none", padding: "8px 20px", borderRadius: "6px", fontSize: "13px", fontWeight: 500, cursor: "pointer", whiteSpace: "nowrap" }}>Send First Update →</button>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+        <div style={{ fontSize: "15px", fontWeight: 600, color: "#e0e0f0" }}>Investor Pipeline — Seed Round</div>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <span style={{ fontSize: "11.5px", background: "#1a3a2a", color: "#4ade80", padding: "3px 10px", borderRadius: "10px" }}>8 Closed</span>
+          <span style={{ fontSize: "11.5px", background: "#2a2a40", color: "#8888a0", padding: "3px 10px", borderRadius: "10px" }}>3 Passed</span>
+        </div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 0.8fr 0.8fr 1fr", padding: "8px 16px", borderBottom: "1px solid #2a2a40", fontSize: "11px", color: "#6666a0", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: 600 }}>
+        <span>Investor</span><span>Fund</span><span>Stage</span><span>Intro via</span><span>Last Activity</span>
+      </div>
+      <PipelineRow name="Mia Zhang" fund="Baseline Ventures" stage="Closed" stageColor="#16653a" intro="Direct" lastActivity="Feb 12" />
+      <PipelineRow name="James Park" fund="Compound VC" stage="Closed" stageColor="#16653a" intro="Via LinkedIn" lastActivity="Feb 10" />
+      <PipelineRow name="Priya Sharma" fund="Neo Capital" stage="Closed" stageColor="#16653a" intro="Via Arjun M." lastActivity="Feb 11" />
+      <PipelineRow name="David Kim" fund="Precursor" stage="Closed" stageColor="#16653a" intro="Via Sarah L." lastActivity="Feb 8" />
+      <PipelineRow name="Rachel Adams" fund="Angel" stage="Closed" stageColor="#16653a" intro="Direct" lastActivity="Feb 9" />
+      <Annotation>The trigger lives inside the pipeline the founder already uses. No new surface to discover. The round closes, and the prompt appears where they're already looking. This is critical for activation — the founder's attention is here at the moment of highest motivation.</Annotation>
+    </div>
+  );
+}
+
+function FirstUpdateEditor() {
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+        <div>
+          <div style={{ fontSize: "15px", fontWeight: 600, color: "#e0e0f0" }}>Investor Update — Round Close</div>
+          <div style={{ fontSize: "12.5px", color: "#8888a0", marginTop: "2px" }}>Draft generated from your round data</div>
+        </div>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button style={{ background: "transparent", color: "#a0a0b8", border: "1px solid #2a2a40", padding: "7px 14px", borderRadius: "6px", fontSize: "12.5px", cursor: "pointer" }}>Preview</button>
+          <button style={{ background: "transparent", color: "#a0a0b8", border: "1px solid #2a2a40", padding: "7px 14px", borderRadius: "6px", fontSize: "12.5px", cursor: "pointer" }}>Send Test to Myself</button>
+          <button style={{ background: "#8b5cf6", color: "#fff", border: "none", padding: "7px 20px", borderRadius: "6px", fontSize: "12.5px", fontWeight: 500, cursor: "pointer" }}>Send to 8 investors</button>
+        </div>
+      </div>
+      <div style={{ background: "#141424", border: "1px solid #1e1e32", borderRadius: "8px", padding: "12px 16px", marginBottom: "16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+          <span style={{ fontSize: "12px", color: "#8888a0", marginRight: "4px" }}>To:</span>
+          {["Mia Zhang", "James Park", "Priya Sharma", "David Kim", "Rachel Adams", "+3 more"].map((name, i) => (
+            <span key={i} style={{ background: "#1e1e32", padding: "3px 10px", borderRadius: "12px", fontSize: "12px", color: "#c0c0d0" }}>{name}</span>
+          ))}
+        </div>
+        <span style={{ fontSize: "12px", color: "#8b5cf6", cursor: "pointer" }}>Edit recipients</span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <SectionCard title="Opening" prefilled={true} content="I'm excited to share that Relay has closed a $3.2M Seed round. The round was led by Baseline Ventures, with participation from Compound VC, Neo Capital, Precursor, and several angels who've been invaluable early supporters. Thank you for believing in what we're building. This update is the first of a regular cadence — I'll be sharing progress monthly from here." />
+        <SectionCard title="Highlights" prefilled={true} content="Closed the round in 6 weeks from first pitch. Shipped v2 of the routing API during the raise — three enterprise customers now in pilot. Team is 6 people, hiring 2 engineers this quarter." />
+        <SectionCard title="Challenges" prefilled={false} prompt="What's been hard? Where are you stuck? Investors value honesty about obstacles more than a highlight reel." />
+        <SectionCard title="Asks" prefilled={false} prompt="What would make the biggest difference in the next 90 days? Introductions, hiring help, customer intros — be specific." />
+      </div>
+      <Annotation>The first update is roughly 70% pre-drafted. Highlights are written from round data. Challenges are optional. Key Metrics are deferred to update #2 so the founder doesn't face a cold setup task on day one. The only section that demands original thought is Asks, and that's deliberate.</Annotation>
+    </div>
+  );
+}
+
+function ConfirmationScreen() {
+  return (
+    <div>
+      <div style={{ textAlign: "center", padding: "48px 0 32px" }}>
+        <div style={{ width: "56px", height: "56px", borderRadius: "50%", background: "rgba(139,92,246,0.15)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: "24px", color: "#8b5cf6" }}>✓</div>
+        <div style={{ fontSize: "20px", fontWeight: 600, color: "#e0e0f0", marginBottom: "8px" }}>Sent to 8 investors</div>
+        <div style={{ fontSize: "14px", color: "#8888a0", marginBottom: "32px" }}>Your first investor update is on its way.</div>
+        <div style={{ background: "#141424", border: "1px solid #1e1e32", borderRadius: "8px", padding: "20px", maxWidth: "380px", margin: "0 auto", textAlign: "left" }}>
+          <div style={{ fontSize: "12px", color: "#8888a0", marginBottom: "12px", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: 600 }}>What's next</div>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "13.5px", color: "#c0c0d0", marginBottom: "10px" }}>
+            <span style={{ color: "#8b5cf6" }}>{"\uD83D\uDCC5"}</span> Your next update will be ready on March 15, 2026
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "13.5px", color: "#c0c0d0" }}>
+            <span style={{ color: "#8b5cf6" }}>{"\uD83D\uDCCA"}</span> We'll track opens and let you know how it lands
+          </div>
+        </div>
+      </div>
+      <Annotation>The confirmation does two things: validates the effort ("sent to 8 investors") and sets the expectation for next time ("March 15"). The founder leaves knowing when this happens again. No decision to make, no cadence to select. The default is set.</Annotation>
+    </div>
+  );
+}
+
+function OpensScreen() {
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+        <div style={{ fontSize: "15px", fontWeight: 600, color: "#e0e0f0" }}>Update #1 — Round Close</div>
+        <span style={{ fontSize: "12.5px", color: "#8888a0" }}>Sent Feb 13, 2026</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "20px" }}>
+        <StatCard label="Sent to" value="8 investors" />
+        <StatCard label="Opened" value="5 of 8" sub="approximate" />
+        <StatCard label="Next update" value="March 15" />
+      </div>
+      <div style={{ background: "#141424", border: "1px solid #1e1e32", borderRadius: "8px", padding: "20px" }}>
+        <div style={{ fontSize: "12px", color: "#6666a0", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: 600, marginBottom: "12px" }}>Update preview</div>
+        <div style={{ fontSize: "14px", fontWeight: 500, color: "#e0e0f0", marginBottom: "6px" }}>Relay — Investor Update, February 2026</div>
+        <div style={{ fontSize: "13px", color: "#8888a0", lineHeight: "1.6" }}>I'm excited to share that Relay has closed a $3.2M Seed round. The round was led by Baseline Ventures, with participation from Compound VC, Neo Capital, Precursor, and several angels...</div>
+      </div>
+      <Annotation>The feedback loop in action. "5 of 8 investors opened" is the variable reward that makes the founder want to send again. We show aggregate only, no per-investor breakdown. The next update date is the behavioral anchor.</Annotation>
+    </div>
+  );
+}
+
+function ReminderScreen() {
+  return (
+    <div>
+      <div style={{ background: "#ffffff", borderRadius: "8px", maxWidth: "500px", margin: "0 auto", overflow: "hidden" }}>
+        <div style={{ background: "#f7f7fa", padding: "14px 20px", borderBottom: "1px solid #e8e8f0" }}>
+          <div style={{ fontSize: "11px", color: "#888", marginBottom: "4px" }}>From: Metal &lt;updates@metal.so&gt;</div>
+          <div style={{ fontSize: "11px", color: "#888", marginBottom: "4px" }}>To: sarah@relay.dev</div>
+          <div style={{ fontSize: "14px", fontWeight: 600, color: "#1a1a2e" }}>Your investors are waiting — March update is ready</div>
+        </div>
+        <div style={{ padding: "24px 20px" }}>
+          <div style={{ fontSize: "14px", lineHeight: "1.7", color: "#333" }}>
+            <p style={{ margin: "0 0 16px" }}>Hi Sarah,</p>
+            <p style={{ margin: "0 0 16px" }}>It's been about a month since your last investor update. Your investors appreciated hearing from you — 5 of 8 opened your February update.</p>
+            <p style={{ margin: "0 0 20px" }}>We have a draft ready. It carries over your recipients and template from last time. Should take about 5 minutes.</p>
+          </div>
+          <div style={{ display: "inline-block", background: "#8b5cf6", color: "#fff", padding: "10px 24px", borderRadius: "6px", fontSize: "14px", fontWeight: 500, cursor: "pointer" }}>Open your March update →</div>
+          <div style={{ fontSize: "12px", color: "#999", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid #eee" }}>
+            Sent via Metal · You're receiving this because you use Metal for investor relations.<br />
+            <span style={{ color: "#8b5cf6", cursor: "pointer" }}>Change update frequency</span>
+          </div>
+        </div>
+      </div>
+      <Annotation>The reminder email does three things. First, it references the previous update's results ("5 of 8 opened"): social proof that the effort was worth it. Second, it reduces perceived effort: "draft ready, metrics set up, 5 minutes." Third, it uses email because the founder is not logging into Metal between raises. An in-app notification alone would go unseen.</Annotation>
+    </div>
+  );
+}
+
+function RecurringEditor() {
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+        <div>
+          <div style={{ fontSize: "15px", fontWeight: 600, color: "#e0e0f0" }}>Investor Update — March 2026</div>
+          <div style={{ fontSize: "12.5px", color: "#8888a0", marginTop: "2px" }}>Update #2 · Monthly cadence</div>
+        </div>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button style={{ background: "transparent", color: "#a0a0b8", border: "1px solid #2a2a40", padding: "7px 14px", borderRadius: "6px", fontSize: "12.5px", cursor: "pointer" }}>Preview</button>
+          <button style={{ background: "#8b5cf6", color: "#fff", border: "none", padding: "7px 20px", borderRadius: "6px", fontSize: "12.5px", fontWeight: 500, cursor: "pointer" }}>Send to 8 investors</button>
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <SectionCard title="Highlights" prefilled={false} prompt="What went well this month?" showMic={true} />
+        <SectionCard title="Challenges" prefilled={false} prompt="What's been hard? Where are you stuck?" showMic={true} />
+        <div style={{ background: "#141424", border: "1px solid rgba(139,92,246,0.25)", borderRadius: "8px", padding: "14px 16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <span style={{ fontSize: "12px", fontWeight: 600, color: "#8b5cf6", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+              Key Metrics <span style={{ background: "rgba(139,92,246,0.2)", padding: "2px 8px", borderRadius: "8px", fontSize: "10px", marginLeft: "8px", fontWeight: 500 }}>NEW</span>
+            </span>
+            <span style={{ fontSize: "11px", color: "#4a4a6a" }}>Pick 2-4 metrics you'll share every month</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {[{ name: "MRR", ph: "e.g. $18,000" }, { name: "Customers", ph: "e.g. 12 paying" }, { name: "Runway", ph: "e.g. 18 months" }].map((m, i) => (
+              <div key={i} style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: "8px", alignItems: "center" }}>
+                <span style={{ fontSize: "13px", color: "#a0a0b8" }}>{m.name}</span>
+                <div style={{ background: "#0e0e1a", border: "1px solid #1e1e32", borderRadius: "4px", padding: "7px 10px", fontSize: "13px", color: "#4a4a6a" }}>{m.ph}</div>
+              </div>
+            ))}
+            <div style={{ fontSize: "12px", color: "#8b5cf6", cursor: "pointer", marginTop: "4px" }}>+ Add metric</div>
+          </div>
+        </div>
+        <SectionCard title="Asks" prefilled={false} prompt="What would make the biggest difference right now?" showMic={true} />
+      </div>
+      <Annotation>This is the real habit test. No pre-drafted content. No round data to lean on. The founder has to reflect. Key Metrics appear for the first time here — set once, carried forward every month. This creates compounding value: by month 6, investors have a longitudinal view that no other communication provides. The metric names (MRR, customers, runway) are suggestions, not defaults. The founder picks what matters for their business.</Annotation>
+    </div>
+  );
+}
+
+function GapReturn() {
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+        <div>
+          <div style={{ fontSize: "15px", fontWeight: 600, color: "#e0e0f0" }}>Investor Update — May 2026</div>
+          <div style={{ fontSize: "12.5px", color: "#8888a0", marginTop: "2px" }}>Update #3 · Monthly cadence</div>
+        </div>
+        <button style={{ background: "#8b5cf6", color: "#fff", border: "none", padding: "7px 20px", borderRadius: "6px", fontSize: "12.5px", fontWeight: 500, cursor: "pointer" }}>Send to 8 investors</button>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <SectionCard title="Highlights" prefilled={false} prompt="What went well this month?" showMic={true} />
+        <SectionCard title="Challenges" prefilled={false} prompt="What's been hard? Where are you stuck?" showMic={true} />
+        <div style={{ background: "#141424", border: "1px solid #1e1e32", borderRadius: "8px", padding: "14px 16px" }}>
+          <span style={{ fontSize: "12px", fontWeight: 600, color: "#8888a0", textTransform: "uppercase", letterSpacing: "0.5px", display: "block", marginBottom: "12px" }}>Key Metrics</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {[{ name: "MRR", prev: "$18,000" }, { name: "Customers", prev: "12 paying" }, { name: "Runway", prev: "18 months" }].map((m, i) => (
+              <div key={i} style={{ display: "grid", gridTemplateColumns: "120px 1fr auto", gap: "8px", alignItems: "center" }}>
+                <span style={{ fontSize: "13px", color: "#a0a0b8" }}>{m.name}</span>
+                <div style={{ background: "#0e0e1a", border: "1px solid #1e1e32", borderRadius: "4px", padding: "7px 10px", fontSize: "13px", color: "#4a4a6a" }}>Current value</div>
+                <span style={{ fontSize: "11.5px", color: "#4a4a6a", whiteSpace: "nowrap" }}>Last: {m.prev}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <SectionCard title="Asks" prefilled={false} prompt="What would make the biggest difference right now?" showMic={true} />
+      </div>
+      <Annotation>The founder missed April. This is May. Notice what's <em>not</em> here: no "Welcome back." No "It's been 2 months." No guilt. Last month's metrics carry forward from the March update that was never sent — the system remembers even when the founder doesn't. The draft is clean, the prompts are the same, and the founder can pick up exactly where they left off. We don't want our founders to pile on unnecessary anxiety over missing an update, we want the habit to stick, sustainably.</Annotation>
+    </div>
+  );
+}
+
+function MetalPrototype() {
+  const [step, setStep] = useState(0);
+  const current = STEPS[step];
+  const screens = { trigger: TriggerScreen, "editor-first": FirstUpdateEditor, confirmation: ConfirmationScreen, "confirmation-opens": OpensScreen, reminder: ReminderScreen, "editor-recurring": RecurringEditor, "gap-return": GapReturn };
+  const Screen = screens[current.id];
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.key === "ArrowRight" && step < STEPS.length - 1) setStep(s => s + 1);
+      if (e.key === "ArrowLeft" && step > 0) setStep(s => s - 1);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [step]);
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#0a0a16", color: "#e0e0f0", fontFamily: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', display: "flex" }}>
+      {/* Sidebar */}
+      <div style={{ width: "200px", background: "#0e0e1a", borderRight: "1px solid #1a1a2e", padding: "16px 10px", flexShrink: 0, display: "flex", flexDirection: "column" }}>
+        <div style={{ fontSize: "18px", fontWeight: 700, color: "#8b5cf6", padding: "4px 12px 20px", letterSpacing: "-0.5px" }}>metal</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+          <SidebarItem icon={"\uD83D\uDD0D"} label="Discovery" />
+          <SidebarItem icon={"\uD83D\uDCCA"} label="Pipeline" active={current.id === "trigger"} />
+          <SidebarItem icon={"\uD83D\uDCA1"} label="Intelligence" />
+          <SidebarItem icon={"\uD83D\uDCAC"} label="Communications" />
+          <div style={{ height: "1px", background: "#1a1a2e", margin: "8px 12px" }} />
+          <SidebarItem icon={"\uD83D\uDCE8"} label="Investor Updates" active={current.id !== "trigger" && current.id !== "reminder"} />
+        </div>
+        <div style={{ marginTop: "auto", padding: "0 4px" }}>
+          <div style={{ fontSize: "10px", color: "#4a4a6a", textTransform: "uppercase", letterSpacing: "0.5px", padding: "0 8px", marginBottom: "8px" }}>Walkthrough</div>
+          {STEPS.map((s, i) => (
+            <div key={s.id} onClick={() => setStep(i)} style={{ padding: "5px 8px", fontSize: "11px", color: i === step ? "#e0e0f0" : "#4a4a6a", cursor: "pointer", borderRadius: "4px", background: i === step ? "rgba(139,92,246,0.1)" : "transparent", fontWeight: i === step ? 500 : 400 }}>
+              {i + 1}. {s.title}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Main */}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        <div style={{ padding: "12px 32px", borderBottom: "1px solid #1a1a2e", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            {current.timeLabel && <span style={{ background: "rgba(139,92,246,0.15)", color: "#8b5cf6", padding: "4px 12px", borderRadius: "12px", fontSize: "12px", fontWeight: 500 }}>{"\u23F3"} {current.timeLabel}</span>}
+            <span style={{ fontSize: "13px", color: "#8888a0" }}>Relay · Seed · Sarah Chen</span>
+          </div>
+          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+            <span style={{ fontSize: "12px", color: "#4a4a6a" }}>{step + 1} of {STEPS.length}</span>
+            <div style={{ width: "80px", height: "3px", background: "#1a1a2e", borderRadius: "2px", overflow: "hidden" }}>
+              <div style={{ width: ((step + 1) / STEPS.length * 100) + "%", height: "100%", background: "#8b5cf6", borderRadius: "2px", transition: "width 0.3s ease" }} />
+            </div>
+          </div>
+        </div>
+        <div style={{ flex: 1, padding: "28px 32px", maxWidth: "720px", overflow: "auto" }}>
+          <Screen />
+        </div>
+        <div style={{ padding: "16px 32px", borderTop: "1px solid #1a1a2e", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <button onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0} style={{ background: "transparent", color: step === 0 ? "#2a2a40" : "#a0a0b8", border: "1px solid", borderColor: step === 0 ? "#1a1a2e" : "#2a2a40", padding: "8px 20px", borderRadius: "6px", fontSize: "13px", cursor: step === 0 ? "default" : "pointer" }}>{"\u2190"} Previous</button>
+          <div style={{ fontSize: "13px", color: "#6666a0", fontWeight: 500 }}>{current.title}</div>
+          <button onClick={() => setStep(Math.min(STEPS.length - 1, step + 1))} disabled={step === STEPS.length - 1} style={{ background: step === STEPS.length - 1 ? "#2a2a40" : "#8b5cf6", color: "#fff", border: "none", padding: "8px 20px", borderRadius: "6px", fontSize: "13px", fontWeight: 500, cursor: step === STEPS.length - 1 ? "default" : "pointer", opacity: step === STEPS.length - 1 ? 0.5 : 1 }}>
+            {step === STEPS.length - 1 ? "End" : "Next \u2192"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.render(<MetalPrototype />, document.getElementById("root"));
+</script>
+</body>
+</html>
